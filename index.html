@@ -209,6 +209,22 @@
             <button class="tool-btn" data-blk="stamp" title="Маркировка ФЭС в левом нижнем углу">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18h16M6 18v-3a4 4 0 0 1 3-3.9V8a3 3 0 0 1 6 0v3.1a4 4 0 0 1 3 3.9v3" /></svg>Маркировка ФЭС</button>
           </div>
+          <div class="side-h">Подложка для срисовывания</div>
+          <div id="traceBox">
+            <button class="btn-sm" id="btnTraceLoad" style="width:100%;padding:7px 8px">📷 Загрузить фото старого плана…</button>
+            <input type="file" id="fileTrace" accept="image/*" style="display:none">
+            <div id="traceCtl" style="display:none">
+              <div class="prop" style="margin-top:9px">
+                <label>Прозрачность: <span id="traceOpVal">50</span>%</label>
+                <input type="range" id="traceOp" min="5" max="100" step="5" value="50">
+              </div>
+              <label class="m-check"><input type="checkbox" id="traceLock"> Заблокировать (не мешает рисовать)</label>
+              <label class="m-check"><input type="checkbox" id="traceVis" checked> Показать фото</label>
+              <div class="prop-row"><button class="btn-sm" id="traceRotL">⟲ 90°</button><button class="btn-sm" id="traceRotR">90° ⟳</button></div>
+              <div class="prop-row" style="margin-top:6px"><button class="btn-sm" id="traceFit">По размеру листа</button><button class="btn-sm btn-danger" id="traceDel">Удалить</button></div>
+            </div>
+            <div class="hint-row" style="font-size:11px;margin-top:8px">Фото — только калька: в PNG, SVG и печать оно не попадает. Загрузите, подгоните размер и поворот, заблокируйте — и обводите стены, двери и маршруты поверх.</div>
+          </div>
           <div class="side-h">Подсказки · ГОСТ 34428-2018</div>
           <div style="font-size:12px;color:var(--mut);line-height:1.55">
             <b style="color:var(--txt)">Стена:</b> клик — точка, двойной клик / Enter — закончить. Наружные стены — 5 мм (≥ 3 по ГОСТ), внутренние — 2,5 мм (≥ 1,5).<br>
@@ -233,6 +249,7 @@
           <g id="world">
             <g id="layerGrid"></g>
             <g id="layerPaper"></g>
+            <g id="layerTrace"></g>
             <g id="layerContent"></g>
             <g id="layerOverlay"></g>
           </g>
@@ -404,6 +421,7 @@ const D   = (x,y,angle,w=40)         => ({id:uid(), type:'door',  x,y,angle, w})
 const WIN = (x,y,angle,w=48)         => ({id:uid(), type:'window',x,y,angle, w});
 const RT  = (...pts)                 => ({id:uid(), type:'route', pts, w:GOST.ROUTE_W, dashed:false});
 const RTD = (...pts)                 => ({id:uid(), type:'route', pts, w:GOST.ROUTE_W, dashed:true});
+const TR  = (src,x,y,w,h,op=0.5,rot=0,lock=false,vis=true) => ({id:uid(), type:'trace', src,x,y,w,h,op,rot,lock,vis});
 const SY  = (sym,x,y,size=12,rot=0,label='') => ({id:uid(), type:'symbol', sym,x,y,size,rot,label});
 const TX  = (x,y,text,size=5.5,bold=false,color='#000000',anchor='middle') => ({id:uid(), type:'text', x,y,text,size,bold,color,anchor});
 const LG  = (x,y,w,rows)             => ({id:uid(), type:'legend', x,y,w, rows});
@@ -720,6 +738,7 @@ const svg = $('#svg');
 const world = $('#world');
 const layerGrid = $('#layerGrid');
 const layerPaper = $('#layerPaper');
+const layerTrace = $('#layerTrace');
 const layerContent = $('#layerContent');
 const layerOverlay = $('#layerOverlay');
 const defsEl = $('#defs');
@@ -828,11 +847,18 @@ function itemBBox(it){
       const w = stampWidth(it);
       return {x:it.x, y:it.y - 3.2, w, h: 11.5};
     }
+    case 'trace': {
+      const ps = rotPts(it.x + (it.w||100)/2, it.y + (it.h||70)/2, it.rot||0, it.w||100, it.h||70);
+      let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;
+      for(const [x,y] of ps){ x1=Math.min(x1,x); y1=Math.min(y1,y); x2=Math.max(x2,x); y2=Math.max(y2,y); }
+      return {x:x1, y:y1, w:x2-x1, h:y2-y1};
+    }
   }
   return {x:0,y:0,w:10,h:10};
 }
 
 /* ---------------- content rendering ---------------- */
+const TRACE_SRC = {};   // id -> dataURL (переживает undo/redo)
 function symbolLabel(it){
   if(!it.label) return '';
   return `<text x="${it.x}" y="${it.y + it.size/2 + 5}" font-size="4.8" font-weight="600" fill="#000" text-anchor="middle" style="pointer-events:none">${esc(it.label)}</text>`;
@@ -946,7 +972,25 @@ function contentHTML(items){
   return rooms + walls + openings + routes + syms + legends + notices + texts + stamps;
 }
 
+function traceHTML(items){
+  let out = '';
+  for(const it of items){
+    if(it.type !== 'trace' || !it.src) continue;
+    TRACE_SRC[it.id] = it.src;
+    if(it.vis === false) continue;
+    const cx = it.x + it.w/2, cy = it.y + it.h/2;
+    const o = (it.op == null ? 0.5 : it.op);
+    out += `<g data-id="${it.id}" data-type="trace" opacity="${o}">` +
+      `<image href="${it.src}" x="${-it.w/2}" y="${-it.h/2}" width="${it.w}" height="${it.h}" preserveAspectRatio="none" transform="translate(${cx} ${cy}) rotate(${it.rot||0})" style="pointer-events:none"/>` +
+      (it.lock ? '' : `<rect data-id="${it.id}" data-type="trace" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="transparent"/>`) +
+      `</g>`;
+    out += ''; 
+  }
+  return out;
+}
+
 function render(){
+  layerTrace.innerHTML = traceHTML(state.items);
   layerContent.innerHTML = headerHTML() + contentHTML(state.items);
   renderOverlay();
   updateStatus();
@@ -1010,11 +1054,17 @@ function snapVertex(p, excludeId, gridStep = 5){
 /* ---------------- history ---------------- */
 const hist = {stack: [], idx: -1, limit: 120};
 const lsKey = 'evac-plan-gost-v2';
+function itemsForHistory(){
+  return state.items.map(i => {
+    if(i.type === 'trace'){ const c = Object.assign({}, i); delete c.src; return c; }
+    return i;
+  });
+}
 function snapshot(){
   return JSON.stringify({
     title: state.metaTitle, sub: state.metaSub,
     paper: state.paper, planType: state.planType,
-    items: state.items
+    items: itemsForHistory()
   });
 }
 function pushHistory(){
@@ -1025,11 +1075,20 @@ function pushHistory(){
   if(hist.stack.length > hist.limit) hist.stack.shift();
   hist.idx = hist.stack.length - 1;
   try{ localStorage.setItem(lsKey, snap); }catch(e){}
+  try{
+    const tr = state.items.filter(i=>i.type==='trace' && i.src);
+    if(tr.length) localStorage.setItem(lsKey+'T', JSON.stringify(tr));
+    else localStorage.removeItem(lsKey+'T');
+  }catch(e){}
   updateTopButtons();
 }
 function restoreSnap(snap){
+  const prevSrc = TRACE_SRC;
   const d = JSON.parse(snap);
-  state.items = d.items || [];
+  state.items = (d.items || []).map(i => {
+    if(i.type === 'trace' && !i.src && prevSrc[i.id]) i.src = prevSrc[i.id];
+    return i;
+  });
   state.metaTitle = d.title || ''; state.metaSub = d.sub || '';
   if(d.paper) state.paper = d.paper;
   state.planType = d.planType || 'этажный';
@@ -1094,6 +1153,17 @@ function handlesFor(it){
     add(it.x - 4*k, it.y - s/2 - 3*k, 'res', 'handle-sq');
     add(it.x + 4*k, it.y + s/2 + 3*k, 'res', 'handle-sq');
     return {box:b, pts};
+  }
+  if(it.type === 'trace'){
+    if(it.lock) return {box:null, pts:[]};
+    const th = (it.rot||0)/DEG, c = Math.cos(th), sn = Math.sin(th);
+    const cx = it.x + it.w/2, cy = it.y + it.h/2;
+    const at = (lx,ly)=>[ cx + lx*c - ly*sn, cy + lx*sn + ly*c ];
+    const nw = at(-it.w/2,-it.h/2), ne = at(it.w/2,-it.h/2), se = at(it.w/2,it.h/2), sw = at(-it.w/2,it.h/2);
+    add(nw[0],nw[1],'nw','handle'); add(ne[0],ne[1],'ne','handle');
+    add(se[0],se[1],'se','handle'); add(sw[0],sw[1],'sw','handle');
+    const rp = at(0, -it.h/2 - rpad);
+    return {box:b, pts, rot:{x:rp[0], y:rp[1]}, traceRot:true};
   }
   if(it.type === 'legend' || it.type === 'notice' || it.type === 'stamp'){
     add(it.x, it.y, 'lw', 'handle');
@@ -1301,6 +1371,8 @@ function onDown(e){
   if(tool === 'eraser'){
     const id = hitItem(e.target);
     if(id){
+      const it0 = byId(id);
+      if(it0 && it0.type === 'trace'){ toast('Подложка не удаляется ластиком — используйте кнопку «Удалить» в панели «Подложка»'); return; }
       state.items = state.items.filter(i=>i.id !== id);
       if(state.selId === id) state.selId = null;
       pushHistory(); render(); renderProps();
@@ -1452,6 +1524,28 @@ function applyHandleDrag(it, d, w){
   if(it.type === 'text'){
     const s = clamp(Math.round(2*Math.max(Math.abs(w[0]-orig.x), Math.abs(w[1]-orig.y))/1.4*2)/2, GOST.FONT_MIN, 30);
     it.size = s;
+    return;
+  }
+  if(it.type === 'trace'){
+    if(act === 'rot'){
+      const cx = orig.x + orig.w/2, cy = orig.y + orig.h/2;
+      let a = Math.atan2(w[1]-cy, w[0]-cx)*DEG + 90;
+      if(state.snap) a = Math.round(a/15)*15;
+      it.rot = Math.round(a);
+      return;
+    }
+    const th = (orig.rot||0)/DEG, c = Math.cos(th), sn = Math.sin(th);
+    const cx = orig.x + orig.w/2, cy = orig.y + orig.h/2;
+    const dx = w[0]-cx, dy = w[1]-cy;
+    const lx = dx*c + dy*sn, ly = -dx*sn + dy*c;          // точка в локальных осях
+    const ax = (act==='nw'||act==='sw') ?  orig.w/2 : -orig.w/2;   // якорь — противоположный угол
+    const ay = (act==='nw'||act==='ne') ?  orig.h/2 : -orig.h/2;
+    const nw2 = Math.max(20, Math.abs(lx - ax));
+    const nh2 = Math.max(20, Math.abs(ly - ay));
+    const clx = (lx + ax)/2, cly = (ly + ay)/2;            // новый центр в локальных осях
+    const ncx = cx + clx*c - cly*sn, ncy = cy + clx*sn + cly*c;
+    it.w = nw2; it.h = nh2;
+    it.x = ncx - nw2/2; it.y = ncy - nh2/2;
     return;
   }
   if(it.type === 'legend'){
@@ -1810,6 +1904,19 @@ function renderProps(){
            `<div class="prop"><label>&nbsp;</label><label class="m-check" style="margin:0"><input type="checkbox" id="fBold" ${it.bold?'checked':''}> Жирный</label></div>` + `</div>`;
       h += `<div class="hint-row" style="font-size:11px">По ГОСТ (п. 9.3.9.14) надписи — чёрные, высота заглавных букв ≥ 3 мм.</div>`;
       break;
+    case 'trace':
+      h += field(`Прозрачность: <span id="fTopVal">${Math.round((it.op==null?0.5:it.op)*100)}</span>%`,
+        inp('fTop', `type="range" min="5" max="100" step="5" value="${Math.round((it.op==null?0.5:it.op)*100)}"`));
+      h += `<div class="m-cols">` +
+           field('Ширина, мм', inp('fTw', `type="number" min="20" max="2000" step="5" value="${Math.round(it.w)}"`)) +
+           field('Высота, мм', inp('fTh', `type="number" min="20" max="2000" step="5" value="${Math.round(it.h)}"`)) + `</div>`;
+      h += `<div class="m-cols">` +
+           field('Угол, °', inp('fTrot', `type="number" min="-180" max="180" step="5" value="${it.rot||0}"`)) +
+           `<div class="prop"><label>&nbsp;</label><label class="m-check" style="margin:0"><input type="checkbox" id="fTlock" ${it.lock?'checked':''}> Заблокирована</label></div>` + `</div>`;
+      h += `<div class="prop-row"><button class="btn-sm" id="bTrRotL">⟲ −90°</button><button class="btn-sm" id="bTrRotR">+90° ⟳</button></div>`;
+      h += `<div class="prop-row" style="margin-top:6px"><button class="btn-sm" id="bTrFit">По размеру листа</button><button class="btn-sm" id="bTrCenter">В центр листа</button></div>`;
+      h += `<div class="hint-row" style="font-size:11px;margin-top:8px">Подложка — только калька для срисовывания. В экспорт (PNG, SVG, печать) она не попадает.</div>`;
+      break;
     case 'legend':
       h += field('Ширина блока, мм', inp('fW2', `type="number" min="100" max="400" step="5" value="${it.w||LEG_W}"`));
       h += `<div class="prop-row"><button class="btn-sm" id="bLegFull">Полный</button><button class="btn-sm" id="bLegShort">Краткий</button><button class="btn-sm" id="bLegLocal">Локальный</button></div>`;
@@ -1886,6 +1993,17 @@ function renderProps(){
     bindLive('fColor', e => { it.color = e.value; });
     bindLive('fAnchor', e => { it.anchor = e.value; });
     bindLive('fBold', e => { it.bold = e.checked; });
+  }
+  if(it.type === 'trace'){
+    bindLive('fTop', e => { it.op = clamp(+e.value/100, 0.05, 1); const v=el.querySelector('#fTopVal'); if(v) v.textContent = e.value; });
+    bindLive('fTw', e => { it.w = clamp(+e.value||100, 20, 2000); });
+    bindLive('fTh', e => { it.h = clamp(+e.value||70, 20, 2000); });
+    bindLive('fTrot', e => { it.rot = +e.value||0; });
+    bindLive('fTlock', e => { it.lock = e.checked; refreshTraceUI(); });
+    on('bTrRotL', 'click', ()=>{ it.rot = (it.rot||0) - 90; pushHistory(); render(); });
+    on('bTrRotR', 'click', ()=>{ it.rot = (it.rot||0) + 90; pushHistory(); render(); });
+    on('bTrFit', 'click', ()=>{ traceFit(it); pushHistory(); render(); });
+    on('bTrCenter', 'click', ()=>{ it.x = (state.paper.w - it.w)/2; it.y = (state.paper.h - it.h)/2; it.rot = it.rot||0; pushHistory(); render(); });
   }
   if(it.type === 'legend'){
     bindLive('fW2', e => { it.w = clamp(+e.value||LEG_W, 100, 400); });
@@ -2129,6 +2247,74 @@ function bindTopbar(){
 }
 
 
+
+/* ---------------- подложка (срисовывание с фото) ---------------- */
+function traceItems(){ return state.items.filter(i=>i.type==='trace'); }
+function traceFit(it){
+  const img = new Image();
+  img.onload = ()=>{
+    const pw = state.paper.w*0.9, ph = state.paper.h*0.85;
+    const k = Math.min(pw/img.naturalWidth, ph/img.naturalHeight);
+    it.w = Math.round(img.naturalWidth*k);
+    it.h = Math.round(img.naturalHeight*k);
+    it.x = Math.round((state.paper.w - it.w)/2);
+    it.y = Math.round((state.paper.h - it.h)/2);
+    render(); if(state.selId === it.id) renderProps();
+  };
+  img.src = it.src;
+}
+function refreshTraceUI(){
+  const has = traceItems().length > 0;
+  $('#traceCtl').style.display = has ? '' : 'none';
+  const t = traceItems()[0];
+  if(t){
+    $('#traceOp').value = Math.round((t.op==null?0.5:t.op)*100);
+    $('#traceOpVal').textContent = $('#traceOp').value;
+    $('#traceLock').checked = !!t.lock;
+    $('#traceVis').checked = t.vis !== false;
+  }
+}
+function bindTraceUI(){
+  const applyToAll = fn => { traceItems().forEach(fn); };
+  $('#btnTraceLoad').addEventListener('click', ()=> $('#fileTrace').click());
+  $('#fileTrace').addEventListener('change', e=>{
+    const f = e.target.files[0]; e.target.value = '';
+    if(!f) return;
+    const rd = new FileReader();
+    rd.onload = ()=>{
+      const it = TR(rd.result, 50, 40, 300, 210, 0.5, 0, false, true);
+      state.items.push(it);
+      TRACE_SRC[it.id] = it.src;
+      traceFit(it);
+      pushHistory();
+      refreshTraceUI();
+      render();
+      select(it.id, false);
+      switchTab('tools');
+      toast('Фото добавлено. Подгоните размер и поворот, нажмите «Заблокировать» — и обводите план поверх.');
+    };
+    rd.readAsDataURL(f);
+  });
+  $('#traceOp').addEventListener('input', e=>{
+    $('#traceOpVal').textContent = e.target.value;
+    applyToAll(t=>{ t.op = +e.target.value/100; });
+    render();
+  });
+  $('#traceOp').addEventListener('change', ()=>{ pushHistory(); });
+  $('#traceLock').addEventListener('change', e=>{ applyToAll(t=>{ t.lock = e.target.checked; }); pushHistory(); render(); if(state.selId) renderProps(); });
+  $('#traceVis').addEventListener('change', e=>{ applyToAll(t=>{ t.vis = e.target.checked; }); pushHistory(); render(); });
+  $('#traceRotL').addEventListener('click', ()=>{ applyToAll(t=>{ t.rot = (t.rot||0) - 90; }); pushHistory(); render(); });
+  $('#traceRotR').addEventListener('click', ()=>{ applyToAll(t=>{ t.rot = (t.rot||0) + 90; }); pushHistory(); render(); });
+  $('#traceFit').addEventListener('click', ()=>{ applyToAll(t=>traceFit(t)); pushHistory(); });
+  $('#traceDel').addEventListener('click', ()=>{
+    applyToAll(t=>{ delete TRACE_SRC[t.id]; });
+    state.items = state.items.filter(i=>i.type!=='trace');
+    if(state.selId && !byId(state.selId)) state.selId = null;
+    pushHistory(); refreshTraceUI(); render(); renderProps();
+    toast('Подложка удалена');
+  });
+}
+
 /* ---------------- пошаговый режим (тур) ---------------- */
 const tour = {active:false, i:0, steps:[]};
 
@@ -2232,6 +2418,7 @@ function init(){
   renderTemplates();
   renderSymbolGrid();
   bindTopbar();
+  bindTraceUI();
   bindTour();
 
   $('#btnSideToggle').style.display = window.innerWidth <= 860 ? '' : 'none';
@@ -2264,7 +2451,19 @@ function init(){
     state.items = raw.filter(i=>!(i.type === 'text' && i.y < 30));
     initPaper();
   }
+  // сохранённые подложки (отдельный ключ localStorage)
+  try{
+    const tr = JSON.parse(localStorage.getItem(lsKey + 'T') || '[]');
+    for(const t of tr){
+      if(!t || !t.src) continue;
+      let ex = byId(t.id);
+      if(ex && ex.type === 'trace'){ ex.src = t.src; TRACE_SRC[ex.id] = t.src; }
+      else { state.items.push(t); TRACE_SRC[t.id] = t.src; }
+    }
+  }catch(e){}
+
   pushHistory();
+  refreshTraceUI();
   render();
   renderProps();
   fitView();
