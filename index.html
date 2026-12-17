@@ -814,6 +814,43 @@ function header(pw, title, sub){
 /* ---------------- templates ---------------- */
 const TEMPLATES = [
 {
+  id:'classic-shop', name:'По образцу — магазин', sub:'Редактируемый макет · пример, не для размещения',
+  type:'этажный', paper:{w:1120,h:790}, customLayout:true,
+  make(){
+    const items = [
+      TX(560,16,'ПЛАН ЭВАКУАЦИИ',14,true),
+      TX(560,25,'ПРИМЕР — ЗАМЕНИТЕ ПЛАНИРОВКУ И ПРОВЕРЬТЕ МАРШРУТЫ',5.5,true),
+      R(10,62,1100,716,'',{fill:'#fff4c6',stroke:'#245780',showLabel:false}),
+      // Схематичная планировка: все элементы можно заменить.
+      WT(6,[78,100],[1040,100],[1040,475],[78,475],[78,100]),
+      WT(4,[490,100],[490,235]), WT(4,[490,320],[490,475]),
+      WT(4,[640,475],[640,345],[900,345],[900,475]),
+      WT(3,[640,315],[640,235],[820,235],[820,315]),
+      D(78,210,90,35), D(1040,210,90,35),
+      RT([115,290],[500,290],[500,155],[1000,155],[1000,195]),
+      RT([495,415],[495,290]),
+      SY('exit',1000,195,14), SY('fe',135,180,13), SY('fe',460,180,13),
+      SY('fe',825,310,13), SY('phone',140,425,13), SY('firstaid',920,370,13),
+      SY('youAreHere',650,155,10,0,'ВЫ ЗДЕСЬ'),
+      NT(25,515,325,'ДЕЙСТВИЯ ПРИ ПОЖАРЕ',[
+        '1. Сообщите о пожаре по телефону 101 или 112.',
+        '2. Оповестите людей и покиньте опасную зону.',
+        '3. При отсутствии угрозы используйте огнетушитель.',
+        '4. Встретьте пожарные подразделения.'
+      ]),
+      LG(380,515,360,LEG_FULL.map(r=>[...r])),
+      NT(770,515,325,'ДЕЙСТВИЯ ПРИ АВАРИИ',[
+        '1. Сообщите о происшествии ответственному лицу.',
+        '2. Следуйте указаниям и знакам безопасности.',
+        '3. Покиньте опасную зону и помогите другим.'
+      ]),
+      TX(560,685,'ПРИМЕР: ПЛАНИРОВКУ, МАРШРУТЫ И ЗНАКИ НЕОБХОДИМО ПРОВЕРИТЬ',6,true),
+      TX(560,716,'ПРИ ПОЖАРЕ ЗВОНИТЕ: 101 · 112',9,true)
+    ];
+    return items;
+  }
+},
+{
   id:'office', name:'Офис (коридорная планировка)', sub:'этажный · 6 кабинетов · 2 выхода',
   type:'этажный', paper:{w:1120, h:790},
   make(){
@@ -1035,7 +1072,7 @@ const TEMPLATES = [
 
 /* мини-превью шаблона для списка (svg-строка) */
 function tplThumb(tpl){
-  const items = (typeof applySampleLayout === 'function') ? applySampleLayout(tpl.make(),tpl.paper,tpl.sub) : tpl.make();
+  const items = (typeof applySampleLayout === 'function' && !tpl.customLayout) ? applySampleLayout(tpl.make(),tpl.paper,tpl.sub) : tpl.make();
   const pw = tpl.paper.w, ph = tpl.paper.h;
   let s = `<svg viewBox="0 0 ${pw} ${ph}" xmlns="http://www.w3.org/2000/svg"><rect width="${pw}" height="${ph}" fill="${COL.paper}"/>`;
   const rooms = items.filter(i=>i.type==='room');
@@ -1404,7 +1441,7 @@ function traceHTML(items){
 
 function render(){
   layerTrace.innerHTML = traceHTML(state.items);
-  layerContent.innerHTML = headerHTML() + contentHTML(state.items);
+  layerContent.innerHTML = contentHTML(state.items) + headerHTML();
   renderOverlay();
   updateStatus();
   updateTopButtons();
@@ -2266,7 +2303,7 @@ function loadTemplate(tpl){
   state.metaSub = head[1] ? head[1].text : '';
   state.paper = {w: tpl.paper.w, h: tpl.paper.h};
   state.planType = tpl.type || 'этажный';
-  state.items = applySampleLayout(items,state.paper,state.metaSub);
+  state.items = tpl.customLayout ? items : applySampleLayout(items,state.paper,state.metaSub);
   localStorage.setItem(lsKey+'STYLE1','1');
   state.selId = null;
   cancelDraft();
@@ -2664,7 +2701,7 @@ function buildExportSVG(){
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" font-family="Arial Narrow, Liberation Sans Narrow, Arial, sans-serif">` +
       `<rect width="${w}" height="${h}" fill="${COL.paper}"/>` +
       `<rect x="4" y="4" width="${w-8}" height="${h-8}" fill="none" stroke="#8d97a6" stroke-width="0.7"/>` +
-      headerHTML() + contentHTML(state.items) +
+      contentHTML(state.items) + headerHTML() +
       `</svg>`
   };
 }
@@ -3045,5 +3082,5 @@ function init(){
 init();
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6b4dff5fcf69dd0',t:'MTc5NzQ5OTQ2Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6b4dff5fcf69dd0',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</body>
 </html>
