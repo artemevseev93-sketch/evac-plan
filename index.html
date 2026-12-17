@@ -1397,14 +1397,14 @@ function contentHTML(items){
         break;
       }
       case 'approval': {
-        const w=it.w||240, h=it.h||48, small=w<200, fs=small?4.2:5.5;
+        const w=it.w||240, h=it.h||48, small=w<200, fs=it.fontSize ?? (small?4.2:5.5), titleFs=it.titleFontSize ?? (fs+0.5);
         const yy=small?[6,12,20,24,32]:[8,16,27,32,43];
         const pos=it.position||'Руководитель организации';
         const fio=it.fio||'Фамилия И.О.';
         const date=it.date||'«___» __________ 20__ г.';
         approvals += `<g data-id="${it.id}" data-type="approval">`+
           `<rect x="${it.x}" y="${it.y}" width="${w}" height="${h}" fill="#fff" stroke="#111418" stroke-width="0.45"/>`+
-          `<text x="${it.x+w-3}" y="${it.y+yy[0]}" font-size="${fs+0.5}" font-weight="700" text-anchor="end" fill="#000">УТВЕРЖДАЮ</text>`+
+          `<text x="${it.x+w-3}" y="${it.y+yy[0]}" font-size="${titleFs}" font-weight="700" text-anchor="end" fill="#000">УТВЕРЖДАЮ</text>`+
           `<text x="${it.x+w-3}" y="${it.y+yy[1]}" font-size="${fs}" text-anchor="end" fill="#000">${esc(pos)}</text>`+
           `<line x1="${it.x+4}" y1="${it.y+yy[2]}" x2="${it.x+w*0.55}" y2="${it.y+yy[2]}" stroke="#000" stroke-width="0.35"/>`+
           `<line x1="${it.x+w*0.61}" y1="${it.y+yy[2]}" x2="${it.x+w-4}" y2="${it.y+yy[2]}" stroke="#000" stroke-width="0.35"/>`+
@@ -2486,7 +2486,10 @@ function renderProps(){
       h += `<div class="hint-row" style="font-size:11px">Выделенный блок с номерами вызова пожарной охраны и единой службы спасения.</div>`;
       break;
     case 'approval':
-      h += `<div class="hint-row" style="font-size:11px">Блок по образцу рисунка 9 ГОСТ 34428-2018. В текстовой части стандарта гриф не указан как обязательный.</div>`;
+      h += field('Шрифт «УТВЕРЖДАЮ», мм', inp('fAppTitleSize', `type="number" min="2" max="30" step="0.2" value="${it.titleFontSize ?? ((it.fontSize ?? ((it.w||240)<200?4.2:5.5))+0.5)}"`));
+      h += field('Шрифт остальных строк, мм', inp('fAppFontSize', `type="number" min="2" max="30" step="0.2" value="${it.fontSize ?? ((it.w||240)<200?4.2:5.5)}"`));
+      h += `<div class="hint-row">После изменения проверьте, что текст помещается в блоке и не перекрывает линии.</div>`;
+      h += `<div class="hint-row style="font-size:11px">Блок по образцу рисунка 9 ГОСТ 34428-2018. В текстовой части стандарта гриф не указан как обязательный.</div>`;
       h += field('Должность утверждающего', inp('fAppPosition', `value="${esc(it.position||'Руководитель организации')}"`));
       h += field('Фамилия и инициалы', inp('fAppFio', `value="${esc(it.fio||'')}" placeholder="оставьте пустым для ручной подписи"`));
       h += field('Дата', inp('fAppDate', `value="${esc(it.date||'')}" placeholder="«___» __________ 20__ г."`));
@@ -2605,6 +2608,8 @@ function renderProps(){
     bindLive('fCallNumbers', e => { it.numbers=e.value; });
   }
   if(it.type === 'approval'){
+    bindLive('fAppTitleSize', e => { if(e.value !== '') it.titleFontSize = clamp(+e.value||5.5, 2, 30); });
+    bindLive('fAppFontSize', e => { if(e.value !== '') it.fontSize = clamp(+e.value||5.5, 2, 30); });
     bindLive('fAppPosition', e => { it.position = e.value; });
     bindLive('fAppFio', e => { it.fio = e.value; });
     bindLive('fAppDate', e => { it.date = e.value; });
@@ -3088,6 +3093,6 @@ function init(){
 
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6b56bc85d72ec4b',t:'MTc5NzUwNTE5NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6b56bc85d72ec4b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
