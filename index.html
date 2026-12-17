@@ -220,6 +220,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M7 8h10M7 12h10M7 16h6" stroke-width="1.4"/></svg>Действия при пожаре</button>
             <button class="tool-btn" data-blk="stamp" title="Маркировка ФЭС в левом нижнем углу">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18h16M6 18v-3a4 4 0 0 1 3-3.9V8a3 3 0 0 1 6 0v3.1a4 4 0 0 1 3 3.9v3" /></svg>Маркировка ФЭС</button>
+            <button class="tool-btn" data-blk="approval" title="Гриф «УТВЕРЖДАЮ»: кликните по листу, чтобы поставить блок">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 10h10M7 14h6" stroke-width="1.4"/></svg>Утверждаю</button>
           </div>
           <div class="side-h">Подложка для срисовывания</div>
           <div id="traceBox">
@@ -241,7 +243,7 @@
           <div style="font-size:12px;color:var(--mut);line-height:1.55">
             <b style="color:var(--txt)">Стена:</b> клик — точка, двойной клик / Enter — закончить. Наружные стены — 5 мм (≥ 3 по ГОСТ), внутренние — 2,5 мм (≥ 1,5).<br>
             <b style="color:var(--txt)">Маршрут:</b> сплошная зелёная линия — к эвакуационному выходу; <b style="color:var(--txt)">штриховая</b> — к аварийному (п. 9.3.9.11).<br>            <b style="color:var(--txt)">Кривая:</b> кликами задайте точки; Enter/двойной клик — закончить. Синие ручки позволяют поправить изгиб.<br>
-            <b style="color:var(--txt)">Знаки:</b> размер 8–15 мм (п. 9.3.9.12), синий круг «Вы здесь» — 8–10 мм (п. 9.3.9.10).<br>
+            <b style="color:var(--txt)">Знаки:</b> размер 8–15 мм (п. 9.3.9.12), синий круг «Вы здесь» — 8–10 мм (п. 9.3.9.10). Добавленные на план знаки автоматически появляются в блоке «Условные обозначения» (легенде).<br>
             <b style="color:var(--txt)">Знаки безопасности:</b> по ГОСТ 12.4.026-2015: P — запрещающие, W — предупреждающие, M — предписывающие, F — пожарные, E — эвакуационные, EC — медицинские, D — указательные; пиктограммы встроены в файл. На путях эвакуации знаки должны быть фотолюминесцентными (п. 6.1.4).<br>
             <b style="color:var(--txt)">Текст:</b> чёрный, высота заглавных букв ≥ 3 мм (п. 9.3.9.8, 9.3.9.14).<br>
             <b style="color:var(--txt)">Лист:</b> этажный — не менее 600×400 мм, локальный — 400×300 мм (п. 9.3.9.5).<br>
@@ -763,9 +765,9 @@ const CR  = (...pts)                 => ({id:uid(), type:'curve', pts, w:2.5, co
 const TR  = (src,x,y,w,h,op=0.5,rot=0,lock=false,vis=true) => ({id:uid(), type:'trace', src,x,y,w,h,op,rot,lock,vis});
 const SY  = (sym,x,y,size=12,rot=0,label='') => ({id:uid(), type:'symbol', sym,x,y,size,rot,label});
 const TX  = (x,y,text,size=5.5,bold=false,color='#000000',anchor='middle') => ({id:uid(), type:'text', x,y,text,size,bold,color,anchor});
-const APV = (paperW=1120, opts={}) => { const w=paperW>=800?240:160, h=paperW>=800?48:36; return {id:uid(),type:'approval',x:paperW-12-w,y:6,w,h,position:opts.position||'Руководитель организации',fio:opts.fio||'',date:opts.date||''}; };
+const APV = (paperW=1120, opts={}) => { const w=paperW>=800?240:160, h=paperW>=800?48:36; return {id:uid(),type:'approval',x:opts.x!=null?opts.x:paperW-12-w,y:opts.y!=null?opts.y:6,w,h,title:opts.title||'УТВЕРЖДАЮ',sigLabel:opts.sigLabel||'подпись',position:opts.position||'Руководитель организации',fio:opts.fio||'',date:opts.date||''}; };
 const CB = (x,y,w=225,h=60,opts={}) => ({id:uid(),type:'callbox',x,y,w,h,title:opts.title||'ПРИ ПОЖАРЕ ЗВОНИТЕ',numbers:opts.numbers||'101  ·  112'});
-const LG  = (x,y,w,rows)             => ({id:uid(), type:'legend', x,y,w, rows});
+const LG  = (x,y,w,rows)             => ({id:uid(), type:'legend', x,y,w, rows, auto:true});
 const NT  = (x,y,w,title,lines)      => ({id:uid(), type:'notice', x,y,w, title, lines});
 const ST  = (x,y,opts={})            => ({id:uid(), type:'stamp', x,y, org:opts.org||'ООО «Ваша организация»', brand:opts.brand||'ФЭС-ПЛАН', year:opts.year||'2026', bright:opts.bright||'200/25', afterglow:opts.afterglow||'1440', env:opts.env||'I'});
 
@@ -796,6 +798,59 @@ const LEG_LOCAL = [
   ['youAreHere','Вы здесь']
 ];
 const LEG_W = 165;                    // ширина блока легенды по умолчанию, мм
+
+/* ---- авто-строки легенды: обозначения собираются из знаков и маршрутов на листе ---- */
+function legendKeyCode(key){
+  const k = String(key||'');
+  if(/^[A-Z]{1,3}\d{2}(-\d{2})?$/.test(k)) return k;
+  const nm = SYMS[k] ? SYMS[k].name : '';
+  const m = nm.match(/^([A-Z]{1,3}\d{2}(?:-\d{2})?)/);
+  return m ? m[1] : k;
+}
+const LEG_KNOWN_LABELS = {};
+for(const [k,l] of [...LEG_FULL, ...LEG_SHORT, ...LEG_LOCAL]){
+  if(!LEG_KNOWN_LABELS[k]) LEG_KNOWN_LABELS[k] = l;
+  const code = legendKeyCode(k);
+  if(code && !LEG_KNOWN_LABELS[code]) LEG_KNOWN_LABELS[code] = l;
+}
+function legendAutoLabel(key, prevRows){
+  const code = legendKeyCode(key);
+  const prev = (prevRows||[]).find(r => legendKeyCode(r[0]) === code);
+  if(prev && prev[1]) return prev[1];
+  if(key === 'youAreHere') return 'Вы находитесь здесь';
+  if(LEG_KNOWN_LABELS[key]) return LEG_KNOWN_LABELS[key];
+  if(LEG_KNOWN_LABELS[code]) return LEG_KNOWN_LABELS[code];
+  let name = (SYMS[key] ? SYMS[key].name : (SYMS[code] ? SYMS[code].name : key)) || key;
+  name = name.replace(' · совместимость шаблонов','').split('(')[0].trim();
+  if(name.length > 52) name = name.slice(0,51).trimEnd() + '…';
+  return name;
+}
+function usedLegendRows(items, prevRows){
+  const required = [], seenCode = new Set();
+  const req = key => { const c = legendKeyCode(key); if(!c || seenCode.has(c)) return; seenCode.add(c); required.push(key); };
+  if(items.some(i => i.type === 'route' && !i.dashed)) req('route');
+  if(items.some(i => i.type === 'route' && i.dashed)) req('routeDash');
+  for(const it of items){ if(it.type === 'symbol' && it.sym) req(it.sym); }
+  const rows = [], usedCode = new Set();
+  for(const r of (prevRows||[])){
+    const c = legendKeyCode(r[0]);
+    if(seenCode.has(c) && !usedCode.has(c)){ usedCode.add(c); rows.push([r[0], r[1] || legendAutoLabel(r[0], [])]); }
+  }
+  for(const key of required){
+    const c = legendKeyCode(key);
+    if(!usedCode.has(c)){ usedCode.add(c); rows.push([key, legendAutoLabel(key, prevRows)]); }
+  }
+  return rows;
+}
+function syncLegends(items){
+  if(!Array.isArray(items)) return;
+  for(const it of items){
+    if(it.type !== 'legend' || it.auto === false) continue;
+    const rows = usedLegendRows(items, it.rows || []);
+    if(JSON.stringify(rows) !== JSON.stringify(it.rows || [])) it.rows = rows;
+  }
+}
+
 
 /* текстовая часть — действия при пожаре (ГОСТ 34428-2018, п. 9.3.9.16) */
 const NOTICE_TITLE = 'ПОРЯДОК ДЕЙСТВИЙ ПРИ ПОЖАРЕ';
@@ -1398,17 +1453,17 @@ function contentHTML(items){
       }
       case 'approval': {
         const w=it.w||240, h=it.h||48, small=w<200, fs=it.fontSize ?? (small?4.2:5.5), titleFs=it.titleFontSize ?? (fs+0.5);
-        const yy=small?[6,12,20,24,32]:[8,16,27,32,43];
+        const yy=[8,16,27,32,43].map(v=>v*(h/48));
         const pos=it.position||'Руководитель организации';
         const fio=it.fio||'Фамилия И.О.';
         const date=it.date||'«___» __________ 20__ г.';
         approvals += `<g data-id="${it.id}" data-type="approval">`+
           `<rect x="${it.x}" y="${it.y}" width="${w}" height="${h}" fill="#fff" stroke="#111418" stroke-width="0.45"/>`+
-          `<text x="${it.x+w-3}" y="${it.y+yy[0]}" font-size="${titleFs}" font-weight="700" text-anchor="end" fill="#000">УТВЕРЖДАЮ</text>`+
+          `<text x="${it.x+w-3}" y="${it.y+yy[0]}" font-size="${titleFs}" font-weight="700" text-anchor="end" fill="#000">${esc(it.title||'УТВЕРЖДАЮ')}</text>`+
           `<text x="${it.x+w-3}" y="${it.y+yy[1]}" font-size="${fs}" text-anchor="end" fill="#000">${esc(pos)}</text>`+
           `<line x1="${it.x+4}" y1="${it.y+yy[2]}" x2="${it.x+w*0.55}" y2="${it.y+yy[2]}" stroke="#000" stroke-width="0.35"/>`+
           `<line x1="${it.x+w*0.61}" y1="${it.y+yy[2]}" x2="${it.x+w-4}" y2="${it.y+yy[2]}" stroke="#000" stroke-width="0.35"/>`+
-          `<text x="${it.x+w*0.28}" y="${it.y+yy[3]}" font-size="${fs-0.2}" text-anchor="middle" fill="#000">подпись</text>`+
+          `<text x="${it.x+w*0.28}" y="${it.y+yy[3]}" font-size="${fs-0.2}" text-anchor="middle" fill="#000">${esc(it.sigLabel||'подпись')}</text>`+
           `<text x="${it.x+w*0.805}" y="${it.y+yy[2]-1.2}" font-size="${fs-0.2}" text-anchor="middle" fill="#000">${esc(fio)}</text>`+
           `<text x="${it.x+w-3}" y="${it.y+yy[4]}" font-size="${fs}" text-anchor="end" fill="#000">${esc(date)}</text>`+
           `</g>`;
@@ -1444,6 +1499,7 @@ function traceHTML(items){
 }
 
 function render(){
+  syncLegends(state.items);
   layerTrace.innerHTML = traceHTML(state.items);
   layerContent.innerHTML = contentHTML(state.items) + headerHTML();
   renderOverlay();
@@ -1509,6 +1565,7 @@ function snapVertex(p, excludeId, gridStep = 5){
 const hist = {stack: [], idx: -1, limit: 120};
 const lsKey = 'evac-plan-gost-v2';
 function itemsForHistory(){
+  syncLegends(state.items);
   return state.items.map(i => {
     if(i.type === 'trace'){ const c = Object.assign({}, i); delete c.src; return c; }
     return i;
@@ -1624,6 +1681,11 @@ function handlesFor(it){
     add(it.x + b.w/2, it.y, 'lw', 'handle');
     add(it.x + b.w/2, it.y + b.h, 'lw', 'handle');
     add(it.x, it.y + b.h, 'lw', 'handle');
+    return {box:b, pts};
+  }
+  if(it.type === 'approval'){
+    add(it.x, it.y, 'nw', 'handle'); add(it.x + b.w, it.y, 'ne', 'handle');
+    add(it.x + b.w, it.y + b.h, 'se', 'handle'); add(it.x, it.y + b.h, 'sw', 'handle');
     return {box:b, pts};
   }
   return {box:b, pts};
@@ -1855,6 +1917,7 @@ function onDown(e){
     if(kind === 'legend') it = LG(cw, ch, LEG_W, LEG_FULL.map(r=>[...r]));
     if(kind === 'notice') it = NT(cw, ch, NOTICE_W, NOTICE_TITLE, [...NOTICE_LINES]);
     if(kind === 'stamp') it = ST(clamp(cw, 5, state.paper.w - 230), clamp(ch, 12, state.paper.h - 6));
+    if(kind === 'approval'){ const aw=state.paper.w>=800?240:160, ah=state.paper.w>=800?48:36; it = APV(state.paper.w,{x:clamp(cw,5,Math.max(5,state.paper.w-5-aw)), y:clamp(ch,6,Math.max(6,state.paper.h-5-ah))}); }
     state.items.push(it);
     pushHistory(); render(); select(it.id, true); setTool('select');
     e.preventDefault(); return;
@@ -1943,7 +2006,7 @@ function applyHandleDrag(it, d, w){
     }
     return;
   }
-  if(it.type === 'room'){
+  if(it.type === 'room' || it.type === 'approval'){
     let x1 = orig.x, y1 = orig.y, x2 = orig.x + orig.w, y2 = orig.y + orig.h;
     const p = snapVertex(w, it.id);
     if(act === 'nw' || act === 'sw') x1 = p[0];
@@ -1953,6 +2016,7 @@ function applyHandleDrag(it, d, w){
     if(x2 - x1 < 15){ if(act === 'nw' || act === 'sw') x1 = x2 - 15; else x2 = x1 + 15; }
     if(y2 - y1 < 15){ if(act === 'nw' || act === 'ne') y1 = y2 - 15; else y2 = y1 + 15; }
     it.x = x1; it.y = y1; it.w = x2 - x1; it.h = y2 - y1;
+    if(it.type === 'approval'){ it.w = clamp(it.w, 140, 700); it.h = clamp(it.h, 28, 220); }
     return;
   }
   if(it.type === 'door' || it.type === 'window' || it.type === 'gate'){
@@ -2469,6 +2533,8 @@ function renderProps(){
     case 'legend':
       h += field('Размер шрифта, мм', inp('fFontSize', `type="number" min="2" max="30" step="0.2" value="${it.fontSize||5.5}"`));
       h += field('Ширина блока, мм', inp('fW2', `type="number" min="100" max="400" step="5" value="${it.w||LEG_W}"`));
+      h += `<div class="prop-row" style="margin-top:6px"><label class="m-check" style="margin:0"><input type="checkbox" id="fLegAuto" ${it.auto===false?'':'checked'}> Авто-обозначения из знаков на плане</label></div>`;
+      h += `<div class="hint-row">Включено — строки легенды автоматически собираются из знаков и маршрутов, расставленных на листе: добавили знак — он появился в обозначениях, убрали — строка исчезла. Пресеты и ручная правка строк выключают авто-режим.</div>`;
       h += `<div class="prop-row"><button class="btn-sm" id="bLegFull">Полный</button><button class="btn-sm" id="bLegShort">Краткий</button><button class="btn-sm" id="bLegLocal">Локальный</button></div>`;
       h += `<div class="prop-row" style="margin-top:6px"><button class="btn-sm" id="bLegEdit">✎ Изменить строки…</button></div>`;
       break;
@@ -2486,13 +2552,18 @@ function renderProps(){
       h += `<div class="hint-row" style="font-size:11px">Выделенный блок с номерами вызова пожарной охраны и единой службы спасения.</div>`;
       break;
     case 'approval':
-      h += field('Шрифт «УТВЕРЖДАЮ», мм', inp('fAppTitleSize', `type="number" min="2" max="30" step="0.2" value="${it.titleFontSize ?? ((it.fontSize ?? ((it.w||240)<200?4.2:5.5))+0.5)}"`));
-      h += field('Шрифт остальных строк, мм', inp('fAppFontSize', `type="number" min="2" max="30" step="0.2" value="${it.fontSize ?? ((it.w||240)<200?4.2:5.5)}"`));
-      h += `<div class="hint-row">После изменения проверьте, что текст помещается в блоке и не перекрывает линии.</div>`;
-      h += `<div class="hint-row style="font-size:11px">Блок по образцу рисунка 9 ГОСТ 34428-2018. В текстовой части стандарта гриф не указан как обязательный.</div>`;
+      h += field('Заголовок грифа', inp('fAppTitle', `value="${esc(it.title||'УТВЕРЖДАЮ')}"`));
       h += field('Должность утверждающего', inp('fAppPosition', `value="${esc(it.position||'Руководитель организации')}"`));
       h += field('Фамилия и инициалы', inp('fAppFio', `value="${esc(it.fio||'')}" placeholder="оставьте пустым для ручной подписи"`));
       h += field('Дата', inp('fAppDate', `value="${esc(it.date||'')}" placeholder="«___» __________ 20__ г."`));
+      h += `<div class="m-cols">` +
+           field('Ширина блока, мм', inp('fAppW', `type="number" min="140" max="700" step="5" value="${Math.round(it.w||240)}"`)) +
+           field('Высота блока, мм', inp('fAppH', `type="number" min="28" max="220" step="2" value="${Math.round(it.h||48)}"`)) + `</div>`;
+      h += field('Подпись под строкой', inp('fAppSig', `value="${esc(it.sigLabel||'подпись')}"`));
+      h += field('Шрифт «УТВЕРЖДАЮ», мм', inp('fAppTitleSize', `type="number" min="2" max="30" step="0.2" value="${it.titleFontSize ?? ((it.fontSize ?? ((it.w||240)<200?4.2:5.5))+0.5)}"`));
+      h += field('Шрифт остальных строк, мм', inp('fAppFontSize', `type="number" min="2" max="30" step="0.2" value="${it.fontSize ?? ((it.w||240)<200?4.2:5.5)}"`));
+      h += `<div class="hint-row">Блок ставится инструментом «Утверждаю» (раздел «Блоки плана»), перемещается мышью и растягивается угловыми ручками. После изменения проверьте, что текст помещается в блоке и не перекрывает линии.</div>`;
+      h += `<div class="hint-row" style="font-size:11px">Блок по образцу рисунка 9 ГОСТ 34428-2018. В текстовой части стандарта гриф не указан как обязательный.</div>`;
       break;
     case 'stamp':
       h += field('Организация-разработчик', inp('fOrg', `value="${esc(it.org||'')}"`));
@@ -2592,9 +2663,10 @@ function renderProps(){
   if(it.type === 'legend'){
     bindLive('fFontSize', e => { if(e.value !== '') it.fontSize = clamp(+e.value||5.5, 2, 30); });
     bindLive('fW2', e => { it.w = clamp(+e.value||LEG_W, 100, 400); });
-    on('bLegFull', 'click', ()=>{ it.rows = LEG_FULL.map(r=>[...r]); pushHistory(); render(); });
-    on('bLegShort', 'click', ()=>{ it.rows = LEG_SHORT.map(r=>[...r]); pushHistory(); render(); });
-    on('bLegLocal', 'click', ()=>{ it.rows = LEG_LOCAL.map(r=>[...r]); pushHistory(); render(); });
+    bindLive('fLegAuto', e => { it.auto = e.checked; if(it.auto) syncLegends(state.items); });
+    on('bLegFull', 'click', ()=>{ it.auto=false; it.rows = LEG_FULL.map(r=>[...r]); pushHistory(); render(); renderProps(); });
+    on('bLegShort', 'click', ()=>{ it.auto=false; it.rows = LEG_SHORT.map(r=>[...r]); pushHistory(); render(); renderProps(); });
+    on('bLegLocal', 'click', ()=>{ it.auto=false; it.rows = LEG_LOCAL.map(r=>[...r]); pushHistory(); render(); renderProps(); });
     on('bLegEdit', 'click', ()=> editLegendRows(it));
   }
   if(it.type === 'notice'){
@@ -2608,11 +2680,15 @@ function renderProps(){
     bindLive('fCallNumbers', e => { it.numbers=e.value; });
   }
   if(it.type === 'approval'){
+    bindLive('fAppTitle', e => { it.title = e.value; });
     bindLive('fAppTitleSize', e => { if(e.value !== '') it.titleFontSize = clamp(+e.value||5.5, 2, 30); });
     bindLive('fAppFontSize', e => { if(e.value !== '') it.fontSize = clamp(+e.value||5.5, 2, 30); });
     bindLive('fAppPosition', e => { it.position = e.value; });
     bindLive('fAppFio', e => { it.fio = e.value; });
     bindLive('fAppDate', e => { it.date = e.value; });
+    bindLive('fAppSig', e => { it.sigLabel = e.value; });
+    bindLive('fAppW', e => { if(e.value !== '') it.w = clamp(+e.value||240, 140, 700); });
+    bindLive('fAppH', e => { if(e.value !== '') it.h = clamp(+e.value||48, 28, 220); });
   }
   if(it.type === 'stamp'){
     bindLive('fOrg', e => { it.org = e.value; });
@@ -2631,6 +2707,7 @@ function renderProps(){
 
 /* редактор строк легенды */
 function editLegendRows(it){
+  it.auto = false; // ручная правка строк фиксирует легенду (авто-режим выключен)
   const body = it.rows.map(([key,label],i)=>{
     const keys = ['exit','route','routeDash',...SYM_PLAN_GROUPS.flatMap(g=>g.keys),'youAreHere','none'];
     const opts = keys.map(k=>`<option value="${k}" ${k===key?'selected':''}>${k==='routeDash'?'— штриховой путь':k==='none'?'— без значка':esc(SYMS[k]?SYMS[k].name:k)}</option>`).join('');
@@ -2839,10 +2916,8 @@ function bindTopbar(){
         };
         const approval = state.items.find(i=>i.type==='approval');
         if(approval){
-          approval.w = state.paper.w >= 800 ? 240 : 160;
-          approval.h = state.paper.w >= 800 ? 48 : 36;
-          approval.x = state.paper.w - 12 - approval.w;
-          approval.y = 6;
+          approval.x = clamp(approval.x||0, 0, Math.max(0, state.paper.w-(approval.w||240)-4));
+          approval.y = clamp(approval.y||0, 0, Math.max(0, state.paper.h-(approval.h||48)-4));
         }
       }
     });
@@ -3070,8 +3145,12 @@ function init(){
   // Миграция старого проекта: крупная графа утверждения вверху справа по примеру рисунка 9.
   let approval=state.items.find(i=>i.type==='approval');
   if(!approval){ approval=APV(state.paper.w); state.items.push(approval); }
-  approval.w=state.paper.w>=800?240:160; approval.h=state.paper.w>=800?48:36;
-  approval.x=state.paper.w-12-approval.w; approval.y=6;
+  if(approval.w==null) approval.w=state.paper.w>=800?240:160;
+  if(approval.h==null) approval.h=state.paper.w>=800?48:36;
+  if(approval.x==null) approval.x=state.paper.w-12-approval.w;
+  if(approval.y==null) approval.y=6;
+  if(!approval.title) approval.title='УТВЕРЖДАЮ';
+  if(!approval.sigLabel) approval.sigLabel='подпись';
   // сохранённые подложки (отдельный ключ localStorage)
   try{
     const tr = JSON.parse(localStorage.getItem(lsKey + 'T') || '[]');
@@ -3094,5 +3173,6 @@ function init(){
 init();
 </script>
 <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6b56bc85d72ec4b',t:'MTc5NzUwNTE5NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6b56bc85d72ec4b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6b60593981d212d',t:'MTc5NzUxMTQ5Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6b60593981d212d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
