@@ -1138,10 +1138,12 @@ function rotPts(cx,cy,angle,w,h){
 
 /* размеры блоков текстовой части и маркировки (мм) */
 const NOTICE = {fsTitle:5.4, fs:4.7, lh:5.4, top:7.8, first:13.6, pad:2.2};
-const noticeHeight = it => NOTICE.first + (it.lines||[]).length*NOTICE.lh + NOTICE.pad;
+const noticeScale = it => (it.fontSize || NOTICE.fs) / NOTICE.fs;
+const noticeHeight = it => (NOTICE.first + (it.lines||[]).length*NOTICE.lh) * noticeScale(it) + NOTICE.pad;
 const noticeWidth = it => it.w || 250;
 const legendRowH = 8.6;
-const legendHeight = it => it.rows.length*legendRowH + 5;
+const legendRowHeight = it => Math.max(legendRowH, (it.fontSize || 5.5) * 1.4);
+const legendHeight = it => it.rows.length*legendRowHeight(it) + 5;
 const STAMP_FS = 4.6;
 function stampText2(it){
   return `${it.brand} — ${it.year} — ${it.bright}-${it.afterglow} ГОСТ 34428—2018 — ${it.env}`;
@@ -1316,7 +1318,8 @@ function contentHTML(items){
         let s = `<g data-id="${it.id}" data-type="legend">` +
           `<rect x="${it.x}" y="${it.y}" width="${w}" height="${legendHeight(it)}" fill="#f7f8fa" stroke="#111418" stroke-width="0.4"/>`;
         it.rows.forEach(([key, label], i) => {
-          const cy = it.y + 2.5 + i*legendRowH + legendRowH/2;
+          const rowH = legendRowHeight(it);
+          const cy = it.y + 2.5 + i*rowH + rowH/2;
           const cx = it.x + 9;
           if(key === 'route' || key === 'routeDash'){
             const dash = key === 'routeDash' ? `stroke-dasharray="5.4 4"` : '';
@@ -1325,7 +1328,7 @@ function contentHTML(items){
           } else if(SYMS[key]){
             s += `<g transform="translate(${cx} ${cy}) scale(0.062)">${SYMS[key].draw()}</g>`;
           }
-          s += `<text x="${it.x + 18.5}" y="${cy + 1.9}" font-size="5.5" fill="#000">${esc(label)}</text>`;
+          s += `<text x="${it.x + 18.5}" y="${cy}" dominant-baseline="middle" font-size="${it.fontSize||5.5}" fill="#000">${esc(label)}</text>`;
         });
         s += `</g>`;
         legends += s;
@@ -1335,9 +1338,9 @@ function contentHTML(items){
         const w = noticeWidth(it), h = noticeHeight(it);
         let s = `<g data-id="${it.id}" data-type="notice">` +
           `<rect x="${it.x}" y="${it.y}" width="${w}" height="${h}" fill="#f7f8fa" stroke="#111418" stroke-width="0.4"/>` +
-          `<text x="${it.x + 3.5}" y="${it.y + NOTICE.top}" font-size="${NOTICE.fsTitle}" font-weight="700" fill="#000">${esc(it.title||'')}</text>`;
+          `<text x="${it.x + 3.5}" y="${it.y + NOTICE.top*noticeScale(it)}" font-size="${NOTICE.fsTitle*noticeScale(it)}" font-weight="700" fill="#000">${esc(it.title||'')}</text>`;
         (it.lines||[]).forEach((ln, i)=>{
-          s += `<text x="${it.x + 3.5}" y="${it.y + NOTICE.first + i*NOTICE.lh}" font-size="${NOTICE.fs}" fill="#000">${esc(ln)}</text>`;
+          s += `<text x="${it.x + 3.5}" y="${it.y + (NOTICE.first + i*NOTICE.lh)*noticeScale(it)}" font-size="${it.fontSize||NOTICE.fs}" fill="#000">${esc(ln)}</text>`;
         });
         s += `</g>`;
         notices += s;
@@ -2339,6 +2342,7 @@ function renderProps(){
   switch(it.type){
     case 'room':
       h += field('Название помещения', inp('fLabel', `value="${esc(it.label)}" placeholder="Например: Кабинет 101"`));
+      h += field('Размер шрифта названия, мм', inp('fLabelSize', `type="number" min="2" max="30" step="0.2" value="${it.labelSize||6}"`));
       h += `<div class="m-cols">` +
            field('Заливка', inp('fFill', `type="color" value="${it.fill||'#ffffff'}"`)) +
            field('Обводка', inp('fStroke', `type="color" value="${it.stroke||'#8d97a6'}"`)) + `</div>`;
@@ -2385,6 +2389,7 @@ function renderProps(){
       const isHere = it.sym === 'youAreHere';
       const lim = isHere ? [GOST.HERE_MIN, GOST.HERE_MAX] : [GOST.SYM_MIN, GOST.SYM_MAX];
       h += field('Подпись', inp('fLabel', `value="${esc(it.label||'')}" placeholder="необязательно"`));
+      h += field('Размер шрифта подписи, мм', inp('fLabelSize', `type="number" min="2" max="30" step="0.2" value="${it.labelSize||4.8}"`));
       h += `<label class="m-check"><input type="checkbox" id="fShowLabel" ${it.label !== '' ? 'checked' : ''}> Подпись</label>`;
       h += `<div class="m-cols">` +
            field(`Размер, мм <span style="font-size:10px">(${lim[0]}–${lim[1]} по ГОСТ)</span>`,
@@ -2418,11 +2423,14 @@ function renderProps(){
       h += `<div class="hint-row" style="font-size:11px;margin-top:8px">Подложка — только калька для срисовывания. В экспорт (PNG, SVG, печать) она не попадает.</div>`;
       break;
     case 'legend':
+      h += field('Размер шрифта, мм', inp('fFontSize', `type="number" min="2" max="30" step="0.2" value="${it.fontSize||5.5}"`));
       h += field('Ширина блока, мм', inp('fW2', `type="number" min="100" max="400" step="5" value="${it.w||LEG_W}"`));
       h += `<div class="prop-row"><button class="btn-sm" id="bLegFull">Полный</button><button class="btn-sm" id="bLegShort">Краткий</button><button class="btn-sm" id="bLegLocal">Локальный</button></div>`;
       h += `<div class="prop-row" style="margin-top:6px"><button class="btn-sm" id="bLegEdit">✎ Изменить строки…</button></div>`;
       break;
     case 'notice':
+      h += field('Размер шрифта текста, мм', inp('fFontSize', `type="number" min="2" max="30" step="0.2" value="${it.fontSize||NOTICE.fs}"`));
+      h += `<div class="hint-row">При увеличении шрифта проверьте, что текст не выходит за границы блока. При необходимости увеличьте ширину.</div>`;
       h += field('Заголовок', inp('fTitle', `value="${esc(it.title||'')}"`));
       h += field('Текст (каждая строка — отдельный пункт)', `<textarea id="fLines" rows="7">${esc((it.lines||[]).join('\n'))}</textarea>`);
       h += field('Ширина блока, мм', inp('fW2', `type="number" min="120" max="520" step="5" value="${it.w||NOTICE_W}"`));
@@ -2465,6 +2473,7 @@ function renderProps(){
 
   if(it.type === 'room'){
     bindLive('fLabel', e => { it.label = e.value; });
+    bindLive('fLabelSize', e => { if(e.value !== '') it.labelSize = clamp(+e.value||6, 2, 30); });
     bindLive('fFill', e => { it.fill = e.value; });
     bindLive('fStroke', e => { it.stroke = e.value; });
     bindLive('fShowLabel', e => { it.showLabel = e.checked; });
@@ -2502,6 +2511,7 @@ function renderProps(){
   }
   if(it.type === 'symbol'){
     bindLive('fLabel', e => { it.label = e.value; });
+    bindLive('fLabelSize', e => { if(e.value !== '') it.labelSize = clamp(+e.value||4.8, 2, 30); });
     bindLive('fSize', e => {
       const lim = it.sym === 'youAreHere' ? [GOST.HERE_MIN, GOST.HERE_MAX] : [GOST.SYM_MIN, GOST.SYM_MAX];
       it.size = clamp(+e.value||12, lim[0], lim[1]);
@@ -2533,6 +2543,7 @@ function renderProps(){
     on('bTrCenter', 'click', ()=>{ it.x = (state.paper.w - it.w)/2; it.y = (state.paper.h - it.h)/2; it.rot = it.rot||0; pushHistory(); render(); });
   }
   if(it.type === 'legend'){
+    bindLive('fFontSize', e => { if(e.value !== '') it.fontSize = clamp(+e.value||5.5, 2, 30); });
     bindLive('fW2', e => { it.w = clamp(+e.value||LEG_W, 100, 400); });
     on('bLegFull', 'click', ()=>{ it.rows = LEG_FULL.map(r=>[...r]); pushHistory(); render(); });
     on('bLegShort', 'click', ()=>{ it.rows = LEG_SHORT.map(r=>[...r]); pushHistory(); render(); });
@@ -2540,6 +2551,7 @@ function renderProps(){
     on('bLegEdit', 'click', ()=> editLegendRows(it));
   }
   if(it.type === 'notice'){
+    bindLive('fFontSize', e => { if(e.value !== '') it.fontSize = clamp(+e.value||NOTICE.fs, 2, 30); });
     bindLive('fTitle', e => { it.title = e.value; });
     bindLive('fLines', e => { it.lines = e.value.split('\n').map(s=>s.trim()).filter(Boolean); });
     bindLive('fW2', e => { it.w = clamp(+e.value||NOTICE_W, 120, 520); });
@@ -3032,5 +3044,6 @@ function init(){
 
 init();
 </script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6b4dff5fcf69dd0',t:'MTc5NzQ5OTQ2Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6b4dff5fcf69dd0',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
